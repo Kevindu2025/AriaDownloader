@@ -1,0 +1,13 @@
+bin/
+obj/
+*.user
+*.suo
+.vs/
+.smoketmp/
+
+# The engine is fetched by scripts\fetch-engine.ps1 (GPLv2, separate process).
+engine/aria2-next.exe
+
+# Local package output (MSIX artifacts)
+dist/
+

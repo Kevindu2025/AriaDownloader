@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/AriaDownloader.App/AriaDownloader.App.csproj" />
+    <Project Path="src/AriaDownloader.Core/AriaDownloader.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/AriaDownloader.Core.Tests/AriaDownloader.Core.Tests.csproj" />
+    <Project Path="tests/AriaDownloader.Smoke/AriaDownloader.Smoke.csproj" />
+  </Folder>
+</Solution>

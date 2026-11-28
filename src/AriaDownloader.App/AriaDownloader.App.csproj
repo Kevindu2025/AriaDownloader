@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.26100.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
+    <RootNamespace>AriaDownloader.App</RootNamespace>
+    <AssemblyName>AriaDownloader</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
+    <Platforms>x64;ARM64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <EnableMsixTooling>false</EnableMsixTooling>
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <SelfContained>true</SelfContained>
+    <PublishTrimmed>false</PublishTrimmed>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <SatelliteResourceLanguages>zh-Hans;en</SatelliteResourceLanguages>
+    <!-- MVVMTK0045 only matters for AOT/WinRT marshalling; this unpackaged app is not AOT. -->
+    <NoWarn>$(NoWarn);MVVMTK0045</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Ship optimized IL. This is the SDK default for Release, but keep it explicit:
+         the MSIX in dist/ is built with -c Release and must not silently regress. -->
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GenerateAppxPackageOnBuild)' == 'true' and '$(AppxPackageSigningEnabled)' == ''">
+    <!-- Packaging produces an unsigned .msix by default. Pass
+         -p:AppxPackageSigningEnabled=true -p:PackageCertificateThumbprint=... to sign. -->
+    <AppxPackageSigningEnabled>false</AppxPackageSigningEnabled>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="Assets\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\engine\aria2-next.exe" Link="engine\aria2-next.exe" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\engine\COPYING" Link="engine\COPYING" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\engine\README-aria2-next.md" Link="engine\README-aria2-next.md" CopyToOutputDirectory="PreserveNewest" />
+    <Manifest Include="$(ApplicationManifest)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2957" />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AriaDownloader.Core\AriaDownloader.Core.csproj" />
+  </ItemGroup>
+
+</Project>
