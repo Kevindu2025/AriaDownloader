@@ -1,3 +1,4 @@
+using AriaDownloader.App.Helpers;
 using AriaDownloader.App.ViewModels;
 using AriaDownloader.Core.Diagnostics;
 using AriaDownloader.Core.Settings;
@@ -30,6 +31,7 @@ public sealed partial class SettingsPage : Page
         ResumeSwitch.IsOn = settings.AutoResumeSession;
         NotifySwitch.IsOn = settings.NotifyOnComplete;
         PauseMetadataSwitch.IsOn = settings.PauseMetadata;
+        StartWithWindowsSwitch.IsOn = settings.StartWithWindows;
         ExitBehaviorBox.SelectedIndex = settings.ExitBehavior switch
         {
             AppSettings.ExitTray => 0,
@@ -75,6 +77,7 @@ public sealed partial class SettingsPage : Page
         settings.AutoResumeSession = ResumeSwitch.IsOn;
         settings.NotifyOnComplete = NotifySwitch.IsOn;
         settings.PauseMetadata = PauseMetadataSwitch.IsOn;
+        settings.StartWithWindows = StartWithWindowsSwitch.IsOn;
         settings.ExitBehavior =
             (ExitBehaviorBox.SelectedItem as ComboBoxItem)?.Tag as string ?? AppSettings.ExitStop;
         settings.CloseToTray = settings.ExitBehavior == AppSettings.ExitTray;
@@ -146,10 +149,35 @@ public sealed partial class SettingsPage : Page
         ApplyToSettings();
         var restarted = await App.Shell.ApplySettingsAsync();
 
-        SettingsBar.Severity = InfoBarSeverity.Success;
-        SettingsBar.Message = restarted
+        var message = restarted
             ? "设置已保存；退出行为已生效，下载引擎已重启"
             : "设置已保存";
+        var severity = InfoBarSeverity.Success;
+
+        if (App.Shell.Settings.StartWithWindows)
+        {
+            if (await StartupRegistration.EnsureEnabledAsync())
+            {
+                message += "；已设为随 Windows 启动";
+            }
+            else
+            {
+                severity = InfoBarSeverity.Warning;
+                message += "；但系统未允许开机启动，请在“任务管理器 > 启动应用”中允许 AriaDownloader";
+            }
+        }
+        else if (await StartupRegistration.DisableAsync())
+        {
+            message += "；已取消随 Windows 启动";
+        }
+        else
+        {
+            severity = InfoBarSeverity.Warning;
+            message += "；取消开机启动失败，详见日志";
+        }
+
+        SettingsBar.Severity = severity;
+        SettingsBar.Message = message;
         SettingsBar.IsOpen = true;
         LoadSettings();
     }

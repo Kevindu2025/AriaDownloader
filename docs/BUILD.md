@@ -97,29 +97,42 @@ dist\msix\AriaDownloader_<版本>_x64_unsigned.msix     # 约 98 MB
   `Arguments` 必须是 `----AppNotificationActivated:`，这是 Windows App SDK
   查找 COM 服务器的固定标记；改掉后 `AppNotificationManager.Register()` 会报
   “找不到元素”。CLSID 可换，但两处必须一致。
+- 自启扩展（`uap5:Extension Category="windows.startupTask"`，
+  `TaskId="AriaDownloaderStartup"`）。`TaskId` 必须与
+  `src\AriaDownloader.App\Helpers\StartupRegistration.cs` 里的常量一致；
+  `Enabled="false"` 只是初始值，用户在设置里打开后由系统记录为 Enabled。
+  删掉该扩展会让 `StartupTask.GetAsync` 抛异常，设置页保存开机启动会失败。
 
 版本号只改 `Package.appxmanifest` 的 `Identity Version`；脚本用正则从该文件读取
 版本并写进包名。
 
-### 安装未签名包
+### 安装（本机侧载）
 
-未签名 MSIX 只有在**开发者模式**下才能直接部署：
+`Add-AppxPackage` 只接受**已签名**的包。未签名包即使在开发者模式下也会以
+`0x800B0100`（`TRUST_E_NOSIGNATURE`，“应用包必须经过数字签名”）失败；开发者模式
+只放宽松散文件注册（Visual Studio F5 部署），不能用来安装
+`dist\msix\*_unsigned.msix`。
+
+推荐用脚本一次性完成“建证书 → 信任 → 签名副本 → 安装”（需要**管理员** PowerShell，
+以及 Windows SDK 的 `signtool.exe`）：
 
 ```powershell
-# 设置 → 系统 → 开发者选项 → 开发人员模式，或（管理员）：
-reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock" /t REG_DWORD /f /v AllowDevelopmentWithoutDevLicense /d 1
+powershell -ExecutionPolicy Bypass -File scripts\install-msix.ps1
 
-Add-AppxPackage .\dist\msix\AriaDownloader_0.1.0.0_x64_unsigned.msix
+# 卸载（保留 %LOCALAPPDATA%\AriaDownloader 里的设置、会话和日志）
+powershell -ExecutionPolicy Bypass -File scripts\install-msix.ps1 -Uninstall
 ```
 
-未开启开发者模式时 `Add-AppxPackage` 会以 `0x80073CF0`（证书不受信任）失败，
-这是预期行为。
+脚本做的事：
 
-### 侧载签名（可选）
+1. 在 `Cert:\CurrentUser\My` 里查找（没有就新建）主题等于 manifest `Publisher`
+   的自签名证书（当前是 `CN=AriaDownloader`，有效期 5 年）；
+2. 把公钥导入 `Cert:\LocalMachine\TrustedPeople`——`CurrentUser\TrustedPeople`
+   不够，会报 `0x800B0109`；
+3. 复制到 `%TEMP%` 后签名，**不修改** `dist\msix` 里的未签名原件；
+4. 卸载同 Identity 的旧包 → `Add-AppxPackage` → 打印安装结果。
 
-证书主题必须与 manifest 的 `Publisher` 完全一致（这里是 `CN=AriaDownloader`）。
-自签名证书需要装进**本机**受信任存储（`Cert:\CurrentUser\TrustedPeople` 不够，
-会报 `0x800B0109`）：
+手工步骤（与脚本等价）：
 
 ```powershell
 $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=AriaDownloader' `
@@ -137,7 +150,7 @@ signtool sign /fd SHA256 /sha1 $cert.Thumbprint .\dist\msix\AriaDownloader_signe
 Add-AppxPackage .\dist\msix\AriaDownloader_signed.msix
 ```
 
-用同一 Identity 重复安装要先卸载：
+用同一 Identity 重复安装要先卸载（脚本已代做）：
 
 ```powershell
 Get-AppxPackage -Name AriaDownloader | Remove-AppxPackage
@@ -145,6 +158,40 @@ Get-AppxPackage -Name AriaDownloader | Remove-AppxPackage
 
 卸载 MSIX 版不会删除 `%LOCALAPPDATA%\AriaDownloader`（设置、会话、日志、ED2K 列表），
 重新安装后任务和历史仍在。
+
+## 随 Windows 启动（引擎自启）
+
+设置 → 行为 → **随 Windows 启动（最小化到托盘并拉起下载引擎）**。打开后每次登录
+都会先启动应用（窗口留在托盘），再照常拉起 `aria2-next` 并恢复上次会话，因此不需要
+手动打开界面就能开始/继续下载。
+
+两条实现路径：
+
+| 部署方式 | 机制 |
+|---|---|
+| MSIX（packaged） | manifest 的 `uap5:Extension Category="windows.startupTask"`（`TaskId="AriaDownloaderStartup"`，初始 `Enabled="false"`），应用用 `StartupTask.RequestEnableAsync()` 打开；状态由系统保存，任务管理器 → 启动应用里仍可关闭（之后 API 返回 `DisabledByUser`，应用不会强行重开） |
+| unpackaged | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` 的 `AriaDownloader` = `"<exe>" --minimized`；安装 MSIX 版后应用会顺手删除这个值，避免登录时被拉起两次 |
+
+- `--minimized` 和 `ExtendedActivationKind.StartupTask` 都会让窗口只显示托盘图标；
+  引擎仍会立即启动（`Shell.InitializeAsync()`）。
+- 自启触发的第二个实例不会把已隐藏的主窗口弹出来；普通双击启动才会恢复窗口。
+- 设置页保存时会立即应用开关；若系统拒绝（`DisabledByUser` / 策略），会显示警告并提示
+  去任务管理器启用。
+
+验证（重新登录或重启后）：
+
+```powershell
+Get-Process aria2-next | Select-Object Id,Path
+Get-Content "$env:LOCALAPPDATA\AriaDownloader\engine\runtime.json"
+Get-Content "$env:LOCALAPPDATA\AriaDownloader\logs\app.log" -Tail 8
+# 应能看到 “开机启动已启用” 和 “开机启动状态 Enabled”
+```
+
+日志里出现 “开机启动未能启用” 时：
+
+- MSIX 版：`StartupTask.GetAsync` 抛异常说明 manifest 没打进包；
+  `DisabledByUser` 说明在任务管理器里被关过，需要手动重新启用；
+- unpackaged：Run 键被安全软件拦截，或进程路径不可写（重装到可写目录）。
 
 
 ## 测试

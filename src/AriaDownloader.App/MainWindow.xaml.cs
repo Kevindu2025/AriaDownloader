@@ -101,6 +101,22 @@ public sealed partial class MainWindow : Window
         _tray?.SetTooltip($"AriaDownloader · {Shell.ActiveCountText} 个进行中");
     }
 
+    /// <summary>
+    /// Hides the window and keeps the app in the tray (used for startup-task
+    /// launches). Returns false when no tray icon exists, so a startup launch
+    /// is never left without a way back to the UI.
+    /// </summary>
+    public bool StartHidden()
+    {
+        if (_tray is null)
+        {
+            return false;
+        }
+
+        HideToTray();
+        return true;
+    }
+
     private void Nav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         if (args.SelectedItem is not NavigationViewItem item || item.Tag is not string tag)

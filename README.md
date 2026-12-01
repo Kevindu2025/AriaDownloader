@@ -30,7 +30,7 @@
 | 详情面板 | 大小与百分比、文件列表（多文件可勾选后“应用文件选择并继续”）、保存目录、tracker、错误码中文说明 |
 | 设置 | 默认目录、最大并发、每任务连接数（默认 64）、全局上下行限速、做种时间、主题、完成提示、磁力先暂停、退出行为、引擎路径 |
 | 代理 | 全局 HTTP / SOCKS5 代理（可选用户名密码、绕过列表）、单任务“跟随全局 / 直连 / 自定义代理”、端口连通性测试；保存后立即生效 |
-| 系统集成 | 通知区域图标（显示窗口 / 全部暂停继续 / 退出）、退出行为三选一（驻留托盘 / 仅退出界面并保留后台下载 / 完全退出）、下载完成系统通知（Windows App SDK AppNotification）、单实例（重复启动会唤起已有窗口） |
+| 系统集成 | 通知区域图标（显示窗口 / 全部暂停继续 / 退出）、退出行为三选一（驻留托盘 / 仅退出界面并保留后台下载 / 完全退出）、下载完成系统通知（Windows App SDK AppNotification）、单实例（重复启动会唤起已有窗口）、**随 Windows 启动（托盘驻留并提前拉起引擎）** |
 | 会话 | `--save-session` + `--input-file`，重启应用后未完成任务自动恢复 |
 
 界面：左侧按“全部 / 下载中 / 等待中 / 已完成 / 出错”过滤；顶部为速度与计数卡片；
@@ -69,8 +69,17 @@ dotnet publish src\AriaDownloader.App\AriaDownloader.App.csproj -c Release -r wi
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\build-msix.ps1
 # 产物：dist\msix\AriaDownloader_<版本>_x64_unsigned.msix
-# 安装需要开发者模式；侧载签名的做法见 docs/BUILD.md
+# Add-AppxPackage 只收已签名的包：开发者模式也不够，用 scripts\install-msix.ps1 自签名后侧载
 ```
+
+```powershell
+# 安装（管理员）：自签名证书 → 信任 → 签名副本 → 侧载，不动 dist 里的未签名原件
+powershell -ExecutionPolicy Bypass -File scripts\install-msix.ps1
+```
+
+安装后可在“设置 → 行为 → 随 Windows 启动”打开自启：登录后窗口留在托盘，
+引擎（`aria2-next.exe`）自动启动并恢复上次会话，无需手动打开应用。
+细节与排错见 [docs/BUILD.md](docs/BUILD.md)。
 
 构建脚本说明见 [docs/BUILD.md](docs/BUILD.md)。
 
@@ -161,7 +170,7 @@ dotnet run --project tests\AriaDownloader.Smoke                              # �
 - 代理只支持一个全局配置（HTTP / SOCKS5），暂不支持按协议分别设置或用 PAC。
 - 第二个实例会唤起已有窗口；但若第一个实例完全卡死，第二次启动仍会直接退出。
 - “仅退出界面”模式下应用不在运行，下载完成通知也不会出现；重新打开应用会自动接管后台引擎。
-- 无计划任务、自动更新、代码签名；ED2K 没有独立的搜索 / 来源管理界面，BT 没有 tracker / peer 编辑界面。
+- 无计划任务、自动更新；`dist` 里的 MSIX 不带代码签名，本地安装需自签名（`scripts\install-msix.ps1`）；ED2K 没有独立的搜索 / 来源管理界面，BT 没有 tracker / peer 编辑界面。
 - BT 的 DHT / PEX 行为沿用引擎默认值；应用只额外补一组公共 tracker；种子选择仅支持“单文件/多文件勾选”。
 
 ## 许可与合规

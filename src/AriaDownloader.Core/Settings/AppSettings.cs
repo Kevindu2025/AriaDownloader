@@ -100,6 +100,14 @@ public sealed class AppSettings
 
     public bool AutoResumeSession { get; set; } = true;
 
+    /// <summary>
+    /// Start the app at Windows logon, minimized to the tray, so the download
+    /// engine is already running before the user opens the window. Packaged
+    /// builds use the manifest startup task; unpackaged builds use
+    /// <c>HKCU\...\Run</c>.
+    /// </summary>
+    public bool StartWithWindows { get; set; }
+
     public bool PauseMetadata { get; set; }
 
     public bool NotifyOnComplete { get; set; } = true;
